@@ -1,0 +1,223 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN    @map("admin")
+  OPERATOR @map("operator")
+  COURIER  @map("courier")
+  CLIENT   @map("client")
+}
+
+enum OrderStatus {
+  NEW      @map("new")
+  ACCEPTED @map("accepted")
+  SENT     @map("sent")
+  CLOSED   @map("closed")
+}
+
+enum PaymentType {
+  PAYME    @map("payme")
+  NAQD     @map("naqd")
+  TERMINAL @map("terminal")
+}
+
+enum CustomerStatus {
+  ACTIVE  @map("active")
+  BLOCKED @map("blocked")
+}
+
+enum CatalogStatus {
+  ACTIVE   @map("active")
+  INACTIVE @map("inactive")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  phone        String   @unique
+  login        String?  @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(CLIENT)
+
+  birthday String?
+  region   String?
+  address  String?
+
+  branchId String?
+  branch   Branch? @relation("BranchStaff", fields: [branchId], references: [id], onDelete: SetNull)
+
+  orders     Order[]     @relation("ClientOrders")
+  deliveries Order[]     @relation("CourierOrders")
+  favourites Favourite[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([role])
+  @@map("users")
+}
+
+model Branch {
+  id       String @id @default(uuid())
+  nameUz   String
+  nameRu   String
+  landmark String @default("")
+  opensAt  String @default("09:00")
+  closesAt String @default("20:00")
+  address  String @default("")
+
+  latitude  Float?
+  longitude Float?
+
+  staff    User[]    @relation("BranchStaff")
+  orders   Order[]
+  catalogs Catalog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("branches")
+}
+
+model Category {
+  id     String @id @default(uuid())
+  nameUz String
+  nameRu String
+
+  parentId String?
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[] @relation("CategoryTree")
+
+  products Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([parentId])
+  @@map("categories")
+}
+
+model Product {
+  id          String  @id @default(uuid())
+  name        String
+  description String  @default("")
+  price       Int
+  image       String?
+
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  orderItems OrderItem[]
+  favourites Favourite[]
+  catalogs   Catalog[]   @relation("CatalogProducts")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([categoryId])
+  @@map("products")
+}
+
+model Favourite {
+  userId    String
+  productId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, productId])
+  @@map("favourites")
+}
+
+/// Filialga biriktirilgan maxsulotlar to'plami (WEB paneldagi "Katalog").
+model Catalog {
+  id     String        @id @default(uuid())
+  nameUz String
+  nameRu String
+  status CatalogStatus @default(ACTIVE)
+
+  branchId String?
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  products Product[] @relation("CatalogProducts")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([branchId])
+  @@map("catalogs")
+}
+
+model Customer {
+  id          String         @id @default(uuid())
+  name        String
+  phone       String         @default("")
+  ordersCount Int            @default(0)
+  status      CustomerStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("customers")
+}
+
+model Order {
+  id     String      @id @default(uuid())
+  /// Ekranlardagi 4 xonali raqam (8549 kabi).
+  number String      @unique
+  status OrderStatus @default(NEW)
+
+  customerName  String
+  customerPhone String @default("")
+  address       String @default("")
+
+  itemsTotal    Int         @default(0)
+  deliveryPrice Int         @default(0)
+  total         Int         @default(0)
+  payment       PaymentType @default(PAYME)
+
+  operator String @default("")
+
+  branchId String?
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  clientId String?
+  client   User?   @relation("ClientOrders", fields: [clientId], references: [id], onDelete: SetNull)
+
+  courierId String?
+  courier   User?   @relation("CourierOrders", fields: [courierId], references: [id], onDelete: SetNull)
+
+  foodRating    Int?
+  serviceRating Int?
+
+  items OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([branchId])
+  @@index([clientId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id      String @id @default(uuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  productId String?
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  name  String
+  qty   Int    @default(1)
+  price Int    @default(0)
+
+  @@index([orderId])
+  @@map("order_items")
+}
